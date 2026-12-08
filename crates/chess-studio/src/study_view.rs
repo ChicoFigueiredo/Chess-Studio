@@ -10,8 +10,8 @@
 //!
 //! # Autoridade (ADR-0001)
 //!
-//! Aqui só se lê a `Session`. O único efeito é a intenção `Session::leave_study` ("Voltar à
-//! Partida"); nada do estudo vai ao log.
+//! Aqui só se lê a `Session`. O único efeito são as intenções `Session::return_from_study` ("Voltar à
+//! Partida") e `Session::leave_study` ("Ir para o final da Partida"); nada do estudo vai ao log.
 
 use crate::board2d::UNIT;
 use crate::i18n::I18n;
@@ -147,13 +147,13 @@ fn update_tint(
 // --- Faixa "Estudo" ----------------------------------------------------------------------
 
 /// Largura máxima da faixa, em pontos.
-const BANNER_MAX_WIDTH: f32 = 560.0;
+const BANNER_MAX_WIDTH: f32 = 720.0;
 /// Margem da faixa até as bordas da área do tabuleiro.
 const BANNER_MARGIN: f32 = 8.0;
 /// Altura da faixa (uma linha de controles de 32 pt, mais o respiro).
 const BANNER_HEIGHT: f32 = 44.0;
 /// Abaixo desta largura a faixa abre mão da frase de apoio (cabe em 800x600).
-const BANNER_HINT_MIN_WIDTH: f32 = 520.0;
+const BANNER_HINT_MIN_WIDTH: f32 = 600.0;
 
 /// Onde a faixa fica: centrada no topo da área do tabuleiro, nunca mais larga que ela.
 pub(crate) fn banner_rect(area: egui::Rect) -> egui::Rect {
@@ -203,6 +203,8 @@ fn study_banner(
     let rect = banner_rect(area);
     let radius = Tokens::embedded().length("radius-l").unwrap_or(6.0);
     let mut back = false;
+    let mut to_end = false;
+    let show_end = !session.study_started_at_the_end();
     egui::Area::new(egui::Id::new("chess-studio-study-banner"))
         .order(egui::Order::Foreground)
         .fixed_pos(rect.min)
@@ -222,7 +224,7 @@ fn study_banner(
                             strong_font(ui.ctx(), 14.0),
                             p.accent_ink,
                         ));
-                        if rect.width() >= BANNER_HINT_MIN_WIDTH && notice.is_none() {
+                        if rect.width() >= BANNER_HINT_MIN_WIDTH && notice.is_none() && !show_end {
                             ui.label(
                                 egui::RichText::new(i18n.t("study-banner-hint")).color(p.ink_muted),
                             );
@@ -245,12 +247,23 @@ fn study_banner(
                                 )
                                 .on_hover_text(i18n.t("study-banner-back-hover"))
                                 .clicked();
+                            if show_end {
+                                to_end = ui
+                                    .add(
+                                        CsButton::new(&i18n.t("study-banner-to-end"))
+                                            .icon(egui_phosphor::regular::SKIP_FORWARD),
+                                    )
+                                    .on_hover_text(i18n.t("study-banner-to-end-hover"))
+                                    .clicked();
+                            }
                         });
                     });
                 });
         });
+    // Só intenções: a `Session` sai do estudo e restaura a posição (ADR-0001).
     if back {
-        // Só a intenção: a `Session` sai do estudo e restaura a posição de jogo (ADR-0001).
+        session.return_from_study();
+    } else if to_end {
         session.leave_study();
     }
     Ok(())
