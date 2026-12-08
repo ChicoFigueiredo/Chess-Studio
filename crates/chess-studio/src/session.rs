@@ -1989,6 +1989,69 @@ mod tests {
     }
 
     #[test]
+    fn returning_from_the_study_goes_back_to_the_move_it_started_from() {
+        // Estudo ligado numa Revisão (meio-lance 1 de 4): voltar à Partida devolve a Revisão
+        // do meio-lance 1, não a posição ao vivo.
+        let mut s = played(&["e2e4", "e7e5", "g1f3", "b8c6"]);
+        s.set_review_ply(Some(1));
+        s.study_here().unwrap();
+        assert!(!s.study_started_at_the_end());
+        tap(&mut s, "e7", "e5");
+        tap(&mut s, "g1", "f3");
+        let events = s.game().events().len();
+        s.return_from_study();
+        assert!(!s.studying());
+        assert_eq!(s.review().map(|r| r.ply), Some(1), "o Lance de onde partiu");
+        assert!(!s.showing_variation());
+        assert_eq!(s.game().events().len(), events, "a Partida não andou");
+        assert_eq!(s.snapshot().history.len(), 4);
+    }
+
+    #[test]
+    fn leaving_the_study_to_the_end_goes_to_the_live_position_wherever_it_started() {
+        let mut s = played(&["e2e4", "e7e5", "g1f3", "b8c6"]);
+        s.set_review_ply(Some(1));
+        s.study_here().unwrap();
+        tap(&mut s, "e7", "e5");
+        s.leave_study();
+        assert!(!s.studying());
+        assert!(s.review().is_none(), "o fim da Partida, ao vivo");
+    }
+
+    #[test]
+    fn returning_from_a_study_that_started_live_lands_on_the_live_position() {
+        let mut s = played(&["e2e4", "e7e5"]);
+        s.study_here().unwrap();
+        assert!(s.study_started_at_the_end());
+        tap(&mut s, "g1", "f3");
+        s.return_from_study();
+        assert!(!s.studying());
+        assert!(s.review().is_none());
+        // Sem estudo, nada acontece.
+        s.return_from_study();
+        assert!(s.review().is_none());
+    }
+
+    #[test]
+    fn the_start_stays_the_return_point_when_the_game_advances_during_the_study() {
+        // Estudo ligado ao vivo; a Engine joga durante o estudo: "Voltar à Partida" mostra o
+        // Lance de onde partiu (Revisão), e "Ir para o final" vai ao Lance novo (ao vivo).
+        let mut s = engine_game_as_black();
+        tap(&mut s, "e2", "e4");
+        s.study_here().unwrap();
+        assert!(s.study_started_at_the_end());
+        engine_plays(&mut s, "e7e5");
+        assert!(s.study_game_advanced());
+        assert!(!s.study_started_at_the_end());
+        s.return_from_study();
+        assert!(!s.studying());
+        assert_eq!(s.review().map(|r| r.ply), Some(1));
+        s.study_here().unwrap();
+        s.leave_study();
+        assert!(s.review().is_none());
+    }
+
+    #[test]
     fn replacing_the_game_clears_the_study() {
         let new_game = |s: &mut Session| s.start(&NewGameConfig::for_policy(PolicyKind::Assisted));
         let other_game = |s: &mut Session| {

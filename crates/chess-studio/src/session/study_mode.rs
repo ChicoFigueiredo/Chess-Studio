@@ -191,8 +191,31 @@ impl Session {
         self.study_set_cursor(usize::MAX);
     }
 
-    /// "Voltar à Partida": limpa a Linha de estudo e restaura a posição de jogo (a ao vivo).
-    /// Clique na faixa, Esc e End chamam isto. Sem estudo em curso, não faz nada.
+    /// O ponto de onde o estudo partiu já é a posição ao vivo? Se sim, "Voltar à Partida" e
+    /// "Ir para o final da Partida" levam ao mesmo lugar (a faixa mostra só o primeiro). `true`
+    /// sem estudo em curso.
+    pub fn study_started_at_the_end(&self) -> bool {
+        self.study
+            .as_ref()
+            .is_none_or(|line| line.base_ply() >= self.snapshot.history.len())
+    }
+
+    /// "Voltar à Partida": sai do estudo e volta à posição de onde ele começou, a que se via ao
+    /// ligá-lo (a ao vivo, ou a da Revisão em curso, em modo Revisão). Clique na faixa e Esc
+    /// chamam isto. Sem estudo em curso, não faz nada.
+    pub fn return_from_study(&mut self) {
+        let Some(base) = self.study.as_ref().map(StudyLine::base_ply) else {
+            return;
+        };
+        self.leave_study();
+        if base < self.snapshot.history.len() {
+            self.set_review_ply(Some(base));
+        }
+    }
+
+    /// "Ir para o final da Partida": limpa a Linha de estudo e restaura a posição de jogo (a ao
+    /// vivo), onde quer que o estudo tenha começado. End e a navegação da Revisão ao "fim"
+    /// chamam isto, como os demais painéis ao sair do estudo. Sem estudo em curso, não faz nada.
     pub fn leave_study(&mut self) {
         if self.study.take().is_none() {
             return;
@@ -206,14 +229,15 @@ impl Session {
     }
 
     /// Esc (#324): com um gesto em andamento (peça selecionada ou arrastada, seletor de promoção
-    /// aberto) só o cancela e o estudo fica; sem gesto, no Modo de estudo, volta à Partida.
+    /// aberto) só o cancela e o estudo fica; sem gesto, no Modo de estudo, volta à Partida
+    /// ([`Session::return_from_study`]).
     /// Fora do estudo é só o cancelamento do gesto, como sempre.
     pub fn escape(&mut self) {
         let gesture_in_progress = self.interpreter.state() != GestureState::Idle
             || self.study_promotion.is_some()
             || self.snapshot.provisional.is_some();
         if self.study.is_some() && !gesture_in_progress {
-            self.leave_study();
+            self.return_from_study();
         } else {
             self.gesture(GestureEvent::Escape);
         }
